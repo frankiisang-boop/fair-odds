@@ -20,7 +20,7 @@ jobs:
           python-version: "3.12"
       - name: Get new results
         run: |
-          unzip -qo fair-odds-github.zip
+          unzip -qo *.zip
           if [ -f data.json ]; then cp data.json app/data.json; fi
           mkdir run
           for f in update soccer nba; do cp app/pipeline/$f.txt run/$f.py; done
