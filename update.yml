@@ -1,0 +1,64 @@
+name: Update
+on:
+  workflow_dispatch:
+  push:
+    paths: ["*.zip"]
+  schedule:
+    - cron: "11 5 * * *"
+    - cron: "41 12 * * *"
+    - cron: "41 13 * * *"
+    - cron: "41 18 * * *"
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency: update
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    environment: github-pages
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Open the newest app zip
+        run: |
+          best=""
+          top=-1
+          for z in *.zip; do
+            v=$(unzip -p "$z" app/version.txt 2>/dev/null || echo 0)
+            if [ "$v" -gt "$top" ]; then top=$v; best="$z"; fi
+          done
+          echo "Using $best, version $top"
+          unzip -qo "$best"
+          if [ -f data.json ]; then cp data.json app/data.json; fi
+      - name: Get new results
+        run: |
+          mkdir run
+          for f in update soccer nba; do cp app/pipeline/$f.txt run/$f.py; done
+          cp app/pipeline/params.json run/
+          pip install -q numba pandas numpy
+          cd run
+          for try in 1 2; do
+            if python update.py --download | tee log.txt && grep -q "^ok" log.txt; then break; fi
+            sleep 60
+          done
+          if grep -q "^ok" log.txt; then
+            cp data.json ../app/data.json
+            cp data.json ../data.json
+          else
+            echo "::warning::No new data this time. The app keeps its last numbers."
+          fi
+      - name: Save the numbers
+        run: |
+          git config user.name "updater"
+          git config user.email "updater@users.noreply.github.com"
+          git add -f data.json || true
+          git commit -m "Daily numbers" || true
+          git pull -q --rebase || true
+          git push || true
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: app
+      - uses: actions/deploy-pages@v5
